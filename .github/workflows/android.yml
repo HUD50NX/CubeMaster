@@ -5,6 +5,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Firmware host-only DSP tests
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror firmware/momentary.c firmware/test_momentary.c -lm -o /tmp/cmtest
+          /tmp/cmtest
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
