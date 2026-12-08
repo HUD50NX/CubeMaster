@@ -1,0 +1,29 @@
+package com.hud50nx.cubemaster;
+import android.content.*;
+import android.widget.*;
+import android.view.*;
+import java.util.Locale;
+final class CustomControls {
+ final MainActivity a; final SharedPreferences prefs;
+ final int[] effect=new int[3],mode=new int[3]; final boolean[] pressed=new boolean[3],latched=new boolean[3];
+ final String[] effects={"Desativado","Whammy / oitavador","Tremolo","Wah-wah"};
+ final String[] modes={"Desativado","Pressionar e segurar","Clique liga/desliga"};
+ int semitones,rate,depth,wah,transition; TextView active; Button[] keys=new Button[3];
+ interface Change {void set(int v);}
+ CustomControls(MainActivity a){this.a=a;prefs=a.getSharedPreferences("custom_effects_v1",0);for(int i=0;i<3;i++){effect[i]=Math.max(0,Math.min(3,prefs.getInt("fx"+i,i+1)));mode[i]=Math.max(0,Math.min(2,prefs.getInt("mode"+i,i==1?2:1)));}semitones=prefs.getInt("pitch",12);rate=prefs.getInt("rate",7);depth=prefs.getInt("depth",85);wah=prefs.getInt("wah",2);transition=prefs.getInt("transition",12);}
+ void save(){SharedPreferences.Editor p=prefs.edit();for(int i=0;i<3;i++)p.putInt("fx"+i,effect[i]).putInt("mode"+i,mode[i]);p.putInt("pitch",semitones).putInt("rate",rate).putInt("depth",depth).putInt("wah",wah).putInt("transition",transition).apply();}
+ TextView label(LinearLayout p,String s,int size,String color){TextView t=a.txt(s,size,color);p.addView(t);return t;}
+ LinearLayout card(LinearLayout root,String title){LinearLayout p=a.column();p.setPadding(a.dp(12),a.dp(12),a.dp(12),a.dp(12));p.setBackground(a.bg("#1B2834",14));LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(-1,-2);l.setMargins(0,a.dp(6),0,a.dp(6));root.addView(p,l);label(p,title,17,"#E8F4F5").setTypeface(null,1);return p;}
+ void slider(LinearLayout p,String title,int lo,int hi,int value,String suffix,Change c){TextView t=label(p,title+": "+value+suffix,14,"#BFCBD8");SeekBar b=new SeekBar(a);b.setMax(hi-lo);b.setProgress(value-lo);b.setProgressTintList(android.content.res.ColorStateList.valueOf(a.color("#54DBC2")));b.setThumbTintList(android.content.res.ColorStateList.valueOf(a.color("#54DBC2")));p.addView(b);b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar x,int v,boolean user){if(user){t.setText(title+": "+(v+lo)+suffix);c.set(v+lo);save();}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});}
+ void select(LinearLayout p,String caption,String[] options,int index,Change callback){Button b=a.action(caption+": "+options[index],()->{},false);p.addView(b,new LinearLayout.LayoutParams(-1,-2));b.setOnClickListener(v->new android.app.AlertDialog.Builder(a).setTitle(caption).setItems(options,(d,i)->{callback.set(i);b.setText(caption+": "+options[i]);save();refresh();}).show());}
+ void build(LinearLayout root){label(root,"Personalização",24,"#E8F4F5");label(root,"LABORATÓRIO • Configuração local e simulação visual. O firmware original não recebe estes efeitos.",13,"#54DBC2");
+ LinearLayout test=card(root,"Teste dos footswitches");label(test,"Toque ou segure. Os efeitos podem ficar ativos juntos; o timbre base não muda nesta simulação.",13,"#BFCBD8");
+ LinearLayout row=new LinearLayout(a);test.addView(row);for(int i=0;i<3;i++){final int k=i;keys[i]=a.action("ABC".substring(i,i+1),()->{},false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,a.dp(64),1);lp.setMargins(a.dp(3),a.dp(8),a.dp(3),a.dp(8));row.addView(keys[i],lp);keys[i].setOnTouchListener((v,event)->{int action=event.getActionMasked();if(action==MotionEvent.ACTION_DOWN){pressed[k]=true;if(mode[k]==2)latched[k]=!latched[k];refresh();return true;}if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){pressed[k]=false;refresh();if(action==MotionEvent.ACTION_UP)v.performClick();return true;}return true;});}active=label(test,"Timbre base",14,"#54DBC2");
+ for(int i=0;i<3;i++){final int k=i;LinearLayout p=card(root,"Footswitch "+"ABC".substring(i,i+1));select(p,"Efeito",effects,effect[i],v->{effect[k]=v;latched[k]=false;pressed[k]=false;});select(p,"Acionamento",modes,mode[i],v->{mode[k]=v;latched[k]=false;pressed[k]=false;});}
+ LinearLayout pitch=card(root,"Whammy / oitavador");slider(pitch,"Afinação",-12,12,semitones," semitons",v->semitones=v);slider(pitch,"Transição desejada",0,250,transition," ms",v->transition=v);
+ LinearLayout t=card(root,"Tremolo");slider(t,"Velocidade",1,20,rate," Hz",v->rate=v);slider(t,"Intensidade",0,100,depth,"%",v->depth=v);
+ LinearLayout w=card(root,"Wah-wah");slider(w,"Velocidade",1,8,wah," Hz",v->wah=v);
+ root.addView(a.action("Exportar configuração do laboratório",()->a.share(export()),true));label(root,"Configuração salva no celular. Envio ao pedal bloqueado até validação do firmware. Não é uma simulação de áudio.",13,"#BFCBD8");refresh();}
+ void refresh(){if(active==null)return;StringBuilder s=new StringBuilder("Timbre base");boolean[] seen=new boolean[4];for(int i=0;i<3;i++){boolean on=effect[i]!=0&&((mode[i]==1&&pressed[i])||(mode[i]==2&&latched[i]));if(keys[i]!=null){keys[i].setBackground(a.bg(on?"#54DBC2":"#26323F",30));keys[i].setTextColor(a.color(on?"#08151B":"#E2E8F0"));}if(on&&!seen[effect[i]]){seen[effect[i]]=true;s.append(" + ").append(effects[effect[i]]);}}active.setText(s.toString());}
+ String export(){return String.format(Locale.US,"CubeMaster LAB configuration v1 (local only)\nA=%s / %s\nB=%s / %s\nC=%s / %s\nPitch=%d semitones\nTransition=%d ms\nTremolo=%d Hz, %d%%\nWah=%d Hz",effects[effect[0]],modes[mode[0]],effects[effect[1]],modes[mode[1]],effects[effect[2]],modes[mode[2]],semitones,transition,rate,depth,wah);}
+}
