@@ -9,6 +9,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Protocol fixture check
+        run: |
+          mkdir -p /tmp/cube-test
+          javac -d /tmp/cube-test app/src/main/java/com/hud50nx/cubemaster/Protocol.java
+          java -cp /tmp/cube-test com.hud50nx.cubemaster.Protocol
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
