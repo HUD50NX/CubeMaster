@@ -1,19 +1,28 @@
 name: Android APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'firmware/**', 'settings.gradle', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: cubemaster-release
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Firmware host-only DSP tests
-        run: |
-          cc -std=c11 -Wall -Wextra -Werror firmware/momentary.c firmware/test_momentary.c -lm -o /tmp/cmtest
-          /tmp/cmtest
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Protocol fixture check
+      - name: Test firmware prototype
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror firmware/momentary.c firmware/test_momentary.c -lm -o /tmp/cmtest
+          /tmp/cmtest
+      - name: Test protocol and IR
         run: |
           mkdir -p /tmp/cube-test
           javac -d /tmp/cube-test app/src/main/java/com/hud50nx/cubemaster/Protocol.java app/src/main/java/com/hud50nx/cubemaster/IrWav.java
@@ -22,8 +31,31 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CubeMaster-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+      - run: gradle :app:assembleRelease
+      - name: Sign APK
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.CUBEMASTER_KEYSTORE }}
+          SIGNING_PASSWORD: ${{ secrets.CUBEMASTER_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEYSTORE"
+          test -n "$SIGNING_PASSWORD"
+          umask 077
+          keyfile=$(mktemp)
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$SIGNING_KEYSTORE" | base64 -d > "$keyfile"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$apksigner" sign --ks "$keyfile" --ks-type PKCS12 --ks-key-alias cubemaster --ks-pass env:SIGNING_PASSWORD --out CubeMaster.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          actual=$("$apksigner" verify --print-certs CubeMaster.apk | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
+          test "$actual" = "bcff2810250902154ff7576b48b9457225118fa2795d32f7249fd936e58d2a0f"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
+          test -n "$version"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Version already published."
+            exit 0
+          fi
+          gh release create "v$version" CubeMaster.apk --title "CubeMaster $version" --notes "Signed APK. Experimental hardware support."
