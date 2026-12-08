@@ -16,8 +16,9 @@ jobs:
       - name: Protocol fixture check
         run: |
           mkdir -p /tmp/cube-test
-          javac -d /tmp/cube-test app/src/main/java/com/hud50nx/cubemaster/Protocol.java
+          javac -d /tmp/cube-test app/src/main/java/com/hud50nx/cubemaster/Protocol.java app/src/main/java/com/hud50nx/cubemaster/IrWav.java
           java -cp /tmp/cube-test com.hud50nx.cubemaster.Protocol
+          java -cp /tmp/cube-test com.hud50nx.cubemaster.IrWav
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'

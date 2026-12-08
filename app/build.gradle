@@ -1,2 +1,2 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'com.hud50nx.cubemaster'; compileSdk 35; defaultConfig { applicationId 'com.hud50nx.cubemaster'; minSdk 23; targetSdk 34; versionCode 6; versionName '0.6' } }
+android { namespace 'com.hud50nx.cubemaster'; compileSdk 35; defaultConfig { applicationId 'com.hud50nx.cubemaster'; minSdk 23; targetSdk 34; versionCode 7; versionName '0.7' } }
