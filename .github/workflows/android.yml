@@ -34,16 +34,20 @@ jobs:
       - run: gradle :app:assembleRelease
       - name: Sign APK
         env:
-          SIGNING_KEYSTORE: ${{ secrets.CUBEMASTER_KEYSTORE }}
-          SIGNING_PASSWORD: ${{ secrets.CUBEMASTER_KEYSTORE_PASSWORD }}
+          SIGNING_BUNDLE: ${{ secrets.CUBEMASTER_SIGNING }}
         run: |
           set -euo pipefail
-          test -n "$SIGNING_KEYSTORE"
+          if [ -z "$SIGNING_BUNDLE" ]; then
+            echo "::error::Create the CUBEMASTER_SIGNING repository secret first."
+            exit 1
+          fi
+          SIGNING_PASSWORD=$(printf '%s\n' "$SIGNING_BUNDLE" | head -n 1 | tr -d '\r')
+          export SIGNING_PASSWORD
           test -n "$SIGNING_PASSWORD"
           umask 077
           keyfile=$(mktemp)
           trap 'rm -f "$keyfile"' EXIT
-          printf '%s' "$SIGNING_KEYSTORE" | base64 -d > "$keyfile"
+          printf '%s\n' "$SIGNING_BUNDLE" | tail -n +2 | tr -d '\r\n' | base64 -d > "$keyfile"
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$apksigner" sign --ks "$keyfile" --ks-type PKCS12 --ks-key-alias cubemaster --ks-pass env:SIGNING_PASSWORD --out CubeMaster.apk app/build/outputs/apk/release/app-release-unsigned.apk
           actual=$("$apksigner" verify --print-certs CubeMaster.apk | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
